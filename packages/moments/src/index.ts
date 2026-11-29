@@ -166,7 +166,9 @@ export function boundInteractions<T>(events: readonly T[], limit = MAX_PLANNER_I
   const keptEdges = thinEdges(events, edges, limit);
   const keptScrolls = evenly(scrolls, limit - keptEdges.length);
   const keptRest = evenly(rest, limit - keptEdges.length - keptScrolls.length);
-  const keep = new Set([...keptEdges, ...keptScrolls, ...keptRest]);
+  // Sort all kept indices to preserve original temporal order across categories
+  const allKept = [...keptEdges, ...keptScrolls, ...keptRest].sort((a, b) => a - b);
+  const keep = new Set(allKept);
   return events.filter((_e, i) => keep.has(i));
 }
 
