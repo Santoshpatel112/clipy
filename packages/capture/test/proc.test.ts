@@ -117,6 +117,16 @@ describe("ffmpegPath", () => {
     expect(ffmpegPath("linux", { PATH: dir })).toBe(ffmpeg);
     expect(ffmpegPath("linux", { PATH: tempDir() })).toBeNull();
   });
+
+  it("treats empty or whitespace-only CLIPY_FFMPEG as unset", () => {
+    const dir = tempDir();
+    const ffmpeg = stub(dir, "ffmpeg");
+    // Empty string should fall back to PATH
+    expect(ffmpegPath("linux", { PATH: dir, CLIPY_FFMPEG: "" })).toBe(ffmpeg);
+    // Whitespace-only should also fall back to PATH
+    expect(ffmpegPath("linux", { PATH: dir, CLIPY_FFMPEG: "   " })).toBe(ffmpeg);
+    expect(ffmpegPath("linux", { PATH: dir, CLIPY_FFMPEG: "\t\n" })).toBe(ffmpeg);
+  });
 });
 
 describe("ffprobePath", () => {
@@ -147,5 +157,15 @@ describe("ffprobePath", () => {
     const ffprobe = stub(dir, "ffprobe");
     expect(ffprobePath("linux", { PATH: dir })).toBe(ffprobe);
     expect(ffprobePath("linux", { PATH: tempDir() })).toBeNull();
+  });
+
+  it("treats empty or whitespace-only CLIPY_FFPROBE as unset", () => {
+    const dir = tempDir();
+    stub(dir, "ffmpeg");
+    const ffprobe = stub(dir, "ffprobe");
+    // Empty string should fall back to sibling or PATH logic
+    expect(ffprobePath("linux", { PATH: dir, CLIPY_FFPROBE: "" })).toBe(ffprobe);
+    // Whitespace-only should also fall back
+    expect(ffprobePath("linux", { PATH: dir, CLIPY_FFPROBE: "  \t " })).toBe(ffprobe);
   });
 });
