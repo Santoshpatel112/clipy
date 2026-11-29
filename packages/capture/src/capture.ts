@@ -429,6 +429,10 @@ export async function startCapture(options: CaptureOptions, internal: StartOptio
     return { path: outPath, durationMs, interactions, geometry, warnings };
   };
 
+  // State machine for cleanup: only one of these promises is ever initialized.
+  // Once set, the other method waits on it or adapts its result.
+  let cleanupState: "none" | "stopping" | "aborting" = "none";
+
   return {
     startedAt: l.startedAt,
     ended,
@@ -437,22 +441,40 @@ export async function startCapture(options: CaptureOptions, internal: StartOptio
     // (there is no file any more); abort() after stop() leaves the finished
     // file alone and only waits for stop() to settle.
     stop() {
-      if (aborted) return aborted.then(() => Promise.reject(new Error("the capture was aborted")));
-      finished ??= finish();
-      return finished;
+      // If abort already initiated, reject immediately
+      if (cleanupState === "aborting") {
+        return aborted!.then(() => Promise.reject(new Error("the capture was aborted")));
+      }
+      // If stop already initiated, return the same promise
+      if (finished) return finished;
+      // Atomically claim the stop path
+      if (cleanupState === "none") {
+        cleanupState = "stopping";
+        finished = finish();
+      }
+      return finished!;
     },
     abort() {
-      if (finished) return finished.then(() => undefined, () => undefined);
-      aborted ??= (async () => {
-        if (stopRequestedAt === null) stopRequestedAt = Date.now();
-        if (l.child.exitCode === null && l.child.signalCode === null) {
-          l.child.kill("SIGKILL");
-          await l.exited;
-        }
-        await sampler.stop();
-        rmSync(outPath, { force: true });
-      })();
-      return aborted;
+      // If stop already completed or in progress, wait for it and swallow result
+      if (cleanupState === "stopping") {
+        return finished!.then(() => undefined, () => undefined);
+      }
+      // If abort already initiated, return the same promise
+      if (aborted) return aborted;
+      // Atomically claim the abort path
+      if (cleanupState === "none") {
+        cleanupState = "aborting";
+        aborted = (async () => {
+          if (stopRequestedAt === null) stopRequestedAt = Date.now();
+          if (l.child.exitCode === null && l.child.signalCode === null) {
+            l.child.kill("SIGKILL");
+            await l.exited;
+          }
+          await sampler.stop();
+          rmSync(outPath, { force: true });
+        })();
+      }
+      return aborted!;
     },
   };
 }
