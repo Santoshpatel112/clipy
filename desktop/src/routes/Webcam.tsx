@@ -458,6 +458,11 @@ export default function Webcam() {
     if (!stream) return;
     if (typeof MediaRecorder === "undefined") return;
 
+    // Set the recording ID before attempting to create the recorder to prevent
+    // race conditions where a failed recorder creation followed by a retry could
+    // create duplicate recorders for the same recording ID.
+    cameraRecordingIdRef.current = recordingId;
+
     const candidates = [
       "video/webm;codecs=vp9",
       "video/webm;codecs=vp8",
@@ -472,7 +477,6 @@ export default function Webcam() {
         videoBitsPerSecond: 700_000,
       });
       cameraChunksRef.current = [];
-      cameraRecordingIdRef.current = recordingId;
       cameraMimeTypeRef.current = recorder.mimeType || mimeType || "video/webm";
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) cameraChunksRef.current.push(event.data);
