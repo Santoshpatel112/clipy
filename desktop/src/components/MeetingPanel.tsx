@@ -41,26 +41,48 @@ function Bold({ text }: { text: string }) {
  * until loaded, then the DTO (whose `meeting` is null while it is made). */
 export function useMeeting(id: string): MeetingDto | null | undefined {
   const [meeting, setMeeting] = useState<MeetingDto | null | undefined>(undefined);
+  
   useEffect(() => {
     if (!id) return;
     let active = true;
-    const load = () =>
-      getMeeting(id)
+    let loadSeq = 0;
+    let unlistenFn: (() => void) | null = null;
+    
+    const load = () => {
+      const mine = ++loadSeq;
+      return getMeeting(id)
         .then((dto) => {
-          if (active) setMeeting(dto);
+          // Only update state if still active and this is the latest load request
+          if (active && mine === loadSeq) setMeeting(dto);
         })
         .catch(() => {
-          if (active) setMeeting(null);
+          if (active && mine === loadSeq) setMeeting(null);
         });
+    };
+    
     void load();
-    const unlisten = onMeetingUpdated((changed) => {
-      if (changed === id) void load();
+    
+    // Set up listener and store the unlisten function
+    void onMeetingUpdated((changed) => {
+      if (changed === id && active) void load();
+    }).then((fn) => {
+      if (active) {
+        unlistenFn = fn;
+      } else {
+        // If cleanup already ran, call the unlisten function immediately
+        fn();
+      }
     });
+    
     return () => {
       active = false;
-      void unlisten.then((fn) => fn());
+      // Call unlisten function if it's been set
+      if (unlistenFn) {
+        unlistenFn();
+      }
     };
   }, [id]);
+  
   return meeting;
 }
 
